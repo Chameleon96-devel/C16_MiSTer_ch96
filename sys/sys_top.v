@@ -25,9 +25,8 @@ module sys_top
 	input         FPGA_CLK1_50,
 	input         FPGA_CLK2_50,
 	input         FPGA_CLK3_50,
-`ifdef MISTER_CHAMELEON96
+
 	output        clk_50m,
-`endif
 
 	//////////// HDMI //////////
 	output        HDMI_I2C_SCL,
@@ -59,7 +58,6 @@ module sys_top
 	output        SDRAM_CLK,
 	output        SDRAM_CKE,
 
-`ifdef PSRAM_CHAMELEON96
 	//////////// PSRAM ///////////
 	output        PSRAM_SCLK,
 	output        PSRAM_CE_N,
@@ -72,12 +70,9 @@ module sys_top
 	output  [3:0] PSRAM2_SIO_OUT,
 	output  [3:0] PSRAM2_SIO_OE,
 	input   [3:0] PSRAM2_SIO_IN,
-`endif
 
-`ifdef PWM_CHAMELEON96
     output FAN_PWM,
-`endif
-
+    
 `ifdef MISTER_DUAL_SDRAM
 	////////// SDR #2 //////////
 	output [12:0] SDRAM2_A,
@@ -149,11 +144,6 @@ module sys_top
 //////////////////////  Secondary SD  ///////////////////////////////////
 wire SD_CS, SD_CLK, SD_MOSI, SD_MISO, SD_CD;
 
-`ifdef MISTER_CHAMELEON96
-	// No secondary SD slot: report "no card".
-	assign SD_CD       = 1'b1;
-	assign SD_MISO     = 1'b1;
-`else
 `ifndef MISTER_DUAL_SDRAM
 	wire   sd_cd       = SDCD_SPDIF & ~SW[2]; // SW[2]=ON workaround for faulty boards without SD card detect pin.
 	assign SD_CD       = mcp_en ? mcp_sdcd : sd_cd;
@@ -169,7 +159,6 @@ wire SD_CS, SD_CLK, SD_MOSI, SD_MISO, SD_CD;
 	assign SD_SPI_CLK  = mcp_sdcd ? 1'bZ : SD_CLK;
 	assign SD_SPI_MOSI = mcp_sdcd ? 1'bZ : SD_MOSI;
 `endif
-`endif
 
 //////////////////////  LEDs/Buttons  ///////////////////////////////////
 
@@ -181,26 +170,14 @@ wire led_d =  led_disk[1]  ? ~led_disk[0]  : ~(led_disk[0] | gp_out[29]);
 wire led_u = ~led_user;
 wire led_locked;
 
-`ifdef MISTER_CHAMELEON96
-// Bits 1/3 carry the two RF LEDs (yellow=video-active, blue=always-on) as
-// active-high like the other bits, so UIO_LEDS can still override them.
+// Chameleon96: bits 1/3 carry the two RF LEDs (yellow=video-active,
+// blue=always-on) as active-high "1=lit" like bits 5/6, so UIO_LEDS overrides them.
 assign LED = (led_overtake & led_state) | (~led_overtake & {1'b0, led_locked, 1'b0, ~led_p, 1'b1, ~led_d, HDMI_TX_DE, ~led_u});
-`else
-//LEDs on de10-nano board
-assign LED = (led_overtake & led_state) | (~led_overtake & {1'b0,led_locked,1'b0, ~led_p, 1'b0, ~led_d, 1'b0, ~led_u});
-`endif
 
 wire [2:0] mcp_btn;
 wire       mcp_sdcd;
 wire       mcp_en;
 wire       mcp_mode;
-
-`ifdef MISTER_CHAMELEON96
-assign mcp_btn  = 3'b000;
-assign mcp_sdcd = 1'b1;
-assign mcp_en   = 1'b0;
-assign mcp_mode = 1'b0;
-`else
 mcp23009 mcp23009
 (
 	.clk(FPGA_CLK2_50),
@@ -214,7 +191,6 @@ mcp23009 mcp23009
 	.scl(IO_SCL),
 	.sda(IO_SDA)
 );
-`endif
 
 wire io_dig = mcp_en ? mcp_mode : SW[3];
 
@@ -304,7 +280,6 @@ always @(posedge clk_sys) begin
 	end
 end
 
-`ifdef PWM_CHAMELEON96
 // HPS fan PWM control: UIO_SET_FANPWM (0x47) is followed by one 16-bit word:
 // [15:8] = frequency in Hz, [7:0] = duty percent. hps_io.sv ignores the
 // unknown command, so this decoder can live entirely in sys_top.
@@ -355,7 +330,6 @@ end
 
 wire [7:0] fan_freq = fan_freq_sync2;
 wire [7:0] fan_duty = fan_duty_sync2;
-`endif
 
 reg [31:0] gp_outr;
 always @(posedge clk_sys) begin
@@ -378,6 +352,7 @@ cyclonev_hps_interface_mpu_general_purpose h2f_gp
 	.gp_in({~gp_out[31] ? core_magic : gp_in}),
 	.gp_out(gp_out)
 );
+
 
 reg [15:0] cfg;
 reg        cfg_set      = 0;
@@ -690,7 +665,6 @@ always @(posedge FPGA_CLK2_50) begin
 	resetd2 <= resetd;
 end
 
-`ifdef PWM_CHAMELEON96
 ///////////////////////////  FAN PWM  ///////////////////////////////////
 
 // 50 MHz / 50 = 1 MHz tick. Supported periods are whole microseconds for
@@ -753,8 +727,6 @@ always @(posedge FPGA_CLK2_50) begin
 end
 
 assign FAN_PWM = pwm_reg;
-`endif
-
 ////////////////////  SYSTEM MEMORY & SCALER  /////////////////////////
 
 wire reset;
@@ -766,9 +738,7 @@ sysmem_lite sysmem
 	.reset_core_req(reset_req),
 	.reset_out(reset),
 	.clock(clk_100m),
-`ifdef MISTER_CHAMELEON96
 	.clk_50m(clk_50m),
-`endif
 
 	//DE10-nano has no reset signal on GPIO, so core has to emulate cold reset button.
 	.reset_hps_cold_req(btn_r),
@@ -854,6 +824,7 @@ ddr_svc ddr_svc
 
 wire clk_pal = clk_audio;
 
+
 wire  [27:0] vbuf_address;
 wire   [7:0] vbuf_burstcount;
 wire         vbuf_waitrequest;
@@ -874,11 +845,7 @@ wire         bob_deint;
 
 	ascal 
 	#(
-`ifdef MISTER_CHAMELEON96
-		.RAMBASE(32'h1E800000), // top of the 256 MiB no-map window
-`else
-		.RAMBASE(32'h20000000),
-`endif
+		.RAMBASE(32'h1E800000),
 	`ifdef MISTER_SMALL_VBUF
 		.RAMSIZE(32'h00200000),
 	`else
@@ -1200,6 +1167,7 @@ always @(posedge clk_pal) begin
 	if(~old_vs2 & old_vs1 & ~FB_FMT[2] & FB_FMT[1] & FB_FMT[0] & FB_EN) pal_req <= ~pal_req;
 end
 
+
 /////////////////////////  HDMI output  /////////////////////////////////
 `ifndef MISTER_DEBUG_NOHDMI
 	wire hdmi_clk_out;
@@ -1344,12 +1312,7 @@ cyclonev_hps_interface_peripheral_i2c hdmi_i2c
 	wire [23:0] hdmi_data_osd;
 	wire        hdmi_de_osd, hdmi_vs_osd, hdmi_hs_osd;
 
-	osd #(
-	`ifdef MISTER_CHAMELEON96
-		.OSD_COLOR(1)
-	`endif
-	) hdmi_osd
-
+	osd #(.OSD_COLOR(1)) hdmi_osd
 	(
 		.clk_sys(clk_sys),
 
@@ -1725,12 +1688,14 @@ end
 
 /////////////////////////  Audio output  ////////////////////////////////
 
-`ifndef MISTER_CHAMELEON96
 assign SDCD_SPDIF = (mcp_en & ~spdif) ? 1'b0 : 1'bZ;
-`endif
 
 `ifndef MISTER_DUAL_SDRAM
 	wire analog_l, analog_r;
+
+	assign AUDIO_SPDIF = av_dis ? 1'bZ : (SW[0] | mcp_en) ? HDMI_LRCLK : spdif;
+	assign AUDIO_R     = av_dis ? 1'bZ : (SW[0] | mcp_en) ? HDMI_I2S   : analog_r;
+	assign AUDIO_L     = av_dis ? 1'bZ : (SW[0] | mcp_en) ? HDMI_SCLK  : analog_l;
 `endif
 
 assign HDMI_MCLK = clk_audio;
@@ -1782,26 +1747,6 @@ audio_out audio_out
 	.spdif(spdif)
 );
 
-`ifdef MISTER_CHAMELEON96
-	// Chameleon96: direct combinational output
-	assign AUDIO_SPDIF = av_dis ? 1'bZ : (SW[0] | mcp_en) ? HDMI_LRCLK : spdif;
-	assign AUDIO_R     = av_dis ? 1'bZ : (SW[0] | mcp_en) ? HDMI_I2S   : analog_r;
-	assign AUDIO_L     = av_dis ? 1'bZ : (SW[0] | mcp_en) ? HDMI_SCLK  : analog_l;
-`else
-`ifndef MISTER_DUAL_SDRAM
-	// Dual SDRAM
-	reg aud_spdif_q, aud_r_q, aud_l_q;
-	always @(posedge clk_audio) begin
-		aud_spdif_q <= (SW[0] | mcp_en) ? HDMI_LRCLK : spdif;
-		aud_r_q     <= (SW[0] | mcp_en) ? HDMI_I2S   : analog_r;
-		aud_l_q     <= (SW[0] | mcp_en) ? HDMI_SCLK  : analog_l;
-	end
-
-	assign AUDIO_SPDIF = av_dis ? 1'bZ : aud_spdif_q;
-	assign AUDIO_R     = av_dis ? 1'bZ : aud_r_q;
-	assign AUDIO_L     = av_dis ? 1'bZ : aud_l_q;
-`endif
-`endif
 
 `ifndef MISTER_DISABLE_ALSA
 	wire aspi_sck,aspi_mosi,aspi_ss,aspi_miso;
@@ -1845,10 +1790,6 @@ audio_out audio_out
 
 ////////////////  User I/O (USB 3.0 connector) /////////////////////////
 
-`ifdef MISTER_CHAMELEON96
-// No user port: every line idles high, as with the DE10-nano pull-ups.
-assign user_in = 7'b1111111;
-`else
 assign USER_IO[0] =                       !user_out[0]  ? 1'b0 : 1'bZ;
 assign USER_IO[1] =                       !user_out[1]  ? 1'b0 : 1'bZ;
 assign USER_IO[2] = !(SW[1] ? HDMI_I2S   : user_out[2]) ? 1'b0 : 1'bZ;
@@ -1864,7 +1805,7 @@ assign user_in[3] =         USER_IO[3];
 assign user_in[4] = SW[1] | USER_IO[4];
 assign user_in[5] = SW[1] | USER_IO[5];
 assign user_in[6] =         USER_IO[6];
-`endif
+
 
 ///////////////////  User module connection ////////////////////////////
 
@@ -1925,6 +1866,7 @@ wire [11:0] fb_height;
 wire [31:0] fb_base;
 wire [13:0] fb_stride;
 
+
 `ifdef MISTER_FB
 	`ifdef MISTER_FB_PALETTE
 		wire        fb_pal_clk;
@@ -1946,10 +1888,7 @@ wire [13:0] fb_stride;
 emu emu
 (
 	.CLK_50M(FPGA_CLK2_50),
-
-`ifdef PSRAM_CHAMELEON96
 	.CLK_100M(clk_100m),
-`endif
 	.RESET(reset),
 	.HPS_BUS({f1, HDMI_TX_VS, 
 				 clk_100m, clk_ihdmi,
@@ -1974,14 +1913,6 @@ emu emu
 	.HDMI_FREEZE(freeze),
 	.HDMI_BLACKOUT(hdmi_blackout),
 	.HDMI_BOB_DEINT(bob_deint),
-
-`ifndef MISTER_CHAMELEON96
-	.LFB_FMT(LFB_FMT),
-	.LFB_BASE(LFB_BASE),
-	.LFB_WIDTH(LFB_WIDTH),
-	.LFB_HEIGHT(LFB_HEIGHT),
-	.LFB_STRIDE(LFB_STRIDE),
-`endif
 
 	.CLK_VIDEO(clk_vid),
 	.CE_PIXEL(ce_pix),
@@ -2045,7 +1976,6 @@ emu emu
 	.SDRAM_CLK(SDRAM_CLK),
 	.SDRAM_CKE(SDRAM_CKE),
 
-`ifdef PSRAM_CHAMELEON96
 	.PSRAM_SCLK(PSRAM_SCLK),
 	.PSRAM_CE_N(PSRAM_CE_N),
 	.PSRAM_SIO_OUT(PSRAM_SIO_OUT),
@@ -2057,8 +1987,7 @@ emu emu
 	.PSRAM2_SIO_OUT(PSRAM2_SIO_OUT),
 	.PSRAM2_SIO_OE(PSRAM2_SIO_OE),
 	.PSRAM2_SIO_IN(PSRAM2_SIO_IN),
-`endif
-
+    
 `ifdef MISTER_DUAL_SDRAM
 	.SDRAM2_DQ(SDRAM2_DQ),
 	.SDRAM2_A(SDRAM2_A),

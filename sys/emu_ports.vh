@@ -121,7 +121,6 @@ output        SDRAM_nCAS,
 output        SDRAM_nRAS,
 output        SDRAM_nWE,
 
-`ifdef PSRAM_CHAMELEON96
 input         CLK_100M,
 output        PSRAM_SCLK,
 output        PSRAM_CE_N,
@@ -134,7 +133,6 @@ output        PSRAM2_CE_N,
 output  [3:0] PSRAM2_SIO_OUT,
 output  [3:0] PSRAM2_SIO_OE,
 input   [3:0] PSRAM2_SIO_IN,
-`endif
 
 `ifdef MISTER_DUAL_SDRAM
 //Secondary SDRAM
