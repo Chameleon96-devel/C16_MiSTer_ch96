@@ -54,14 +54,13 @@ set_global_assignment -name PHYSICAL_SYNTHESIS_ASYNCHRONOUS_SIGNAL_PIPELINING ON
 set_global_assignment -name ALM_REGISTER_PACKING_EFFORT MEDIUM
 set_global_assignment -name SEED 1
 
-# Disable ALSA output: Chameleon96 has no ALSA (HPS SPI1) hookup. This drops
-# the spi atom and alsa.sv.
+# Disable ALSA output (drops the spi atom and alsa.sv). The Template enables
+# ALSA by default: remove this line only if the preloader handoff routes an
+# HPS SPI master to the fabric (see the spi location in sys/hps_ch96.tcl).
 set_global_assignment -name VERILOG_MACRO "MISTER_DISABLE_ALSA=1"
 set_global_assignment -name VERILOG_MACRO "MISTER_CHAMELEON96=1"
-#set_global_assignment -name VERILOG_MACRO "PSRAM_CHAMELEON96=1"
-set_global_assignment -name VERILOG_MACRO "PWM_CHAMELEON96=1"
 
-set_global_assignment -name SYSTEMVERILOG_FILE sys/ch96_top.sv
+# sys/hps_ch96.tcl adds sys.qip, ch96_top.sv and build_id.tcl by itself.
 set_global_assignment -name SDC_FILE C16_ch96.sdc
 
 source sys/pins_ch96.tcl

@@ -27,6 +27,13 @@ module emu
 assign {UART_RTS, UART_TXD, UART_DTR} = 0;
 assign {SD_SCK, SD_MOSI, SD_CS} = 'Z;
 assign {SDRAM_DQ, SDRAM_A, SDRAM_BA, SDRAM_CLK, SDRAM_CKE, SDRAM_DQML, SDRAM_DQMH, SDRAM_nWE, SDRAM_nCAS, SDRAM_nRAS, SDRAM_nCS} = 'Z;
+`ifdef MISTER_CHAMELEON96
+// The Template's emu_ports.vh always carries the PSRAM add-on ports. This core
+// does not use the add-on, so keep both chips deselected.
+assign {PSRAM_SCLK, PSRAM2_SCLK} = 0;
+assign {PSRAM_CE_N, PSRAM2_CE_N} = 2'b11;
+assign {PSRAM_SIO_OUT, PSRAM_SIO_OE, PSRAM2_SIO_OUT, PSRAM2_SIO_OE} = 0;
+`endif
  
 assign LED_USER  = ioctl_download | |led_disk | tape_led;
 assign LED_DISK  = 0;
