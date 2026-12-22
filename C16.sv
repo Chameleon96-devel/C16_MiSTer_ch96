@@ -27,6 +27,13 @@ module emu
 assign {UART_RTS, UART_TXD, UART_DTR} = 0;
 assign {SD_SCK, SD_MOSI, SD_CS} = 'Z;
 assign {SDRAM_DQ, SDRAM_A, SDRAM_BA, SDRAM_CLK, SDRAM_CKE, SDRAM_DQML, SDRAM_DQMH, SDRAM_nWE, SDRAM_nCAS, SDRAM_nRAS, SDRAM_nCS} = 'Z;
+`ifdef MISTER_CHAMELEON96
+// The Template's emu_ports.vh always carries the PSRAM add-on ports. This core
+// does not use the add-on, so keep both chips deselected.
+assign {PSRAM_SCLK, PSRAM2_SCLK} = 0;
+assign {PSRAM_CE_N, PSRAM2_CE_N} = 2'b11;
+assign {PSRAM_SIO_OUT, PSRAM_SIO_OE, PSRAM2_SIO_OUT, PSRAM2_SIO_OE} = 0;
+`endif
  
 assign LED_USER  = ioctl_download | |led_disk | tape_led;
 assign LED_DISK  = 0;
@@ -376,7 +383,7 @@ gen_rom #("rtl/roms/3-plus-1_low.mif") funcl
 	.rdclock(clk_sys),
 	.rdaddress(c16_addr[13:0]),
 	.q(fl_dout),
-	.cs(~cs0 && roml==2)
+	.cs(~cs0 && roml==1)
 );
 
 // Func high
@@ -391,7 +398,7 @@ gen_rom #("rtl/roms/3-plus-1_high.mif") funch
 	.rdclock(clk_sys),
 	.rdaddress(c16_addr[13:0]),
 	.q(fh_dout),
-	.cs(~cs1 && romh==2 && ~kern)
+	.cs(~cs1 && romh==1 && ~kern)
 );
 
 // Cart low
@@ -406,7 +413,7 @@ gen_rom cart_l
 	.rdclock(clk_sys),
 	.rdaddress(c16_addr[13:0]),
 	.q(cartl_dout),
-	.cs(~cs0 && cartl && roml==1)
+	.cs(~cs0 && cartl && roml==2)
 );
 
 // Cart high
@@ -421,7 +428,7 @@ gen_rom cart_h
 	.rdclock(clk_sys),
 	.rdaddress(c16_addr[13:0]),
 	.q(carth_dout),
-	.cs(~cs1 && carth && romh==1 && ~kern)
+	.cs(~cs1 && carth && romh==2 && ~kern)
 );
 
 wire cart_reset = model & ioctl_download & load_crt;
@@ -726,8 +733,27 @@ assign USER_OUT[6] = 1;
 
 ///////////////////////////////////////////////////
 
+// TAP buffer in DDR3. DE10-Nano (1GB): 0x30000000. Boards with less memory must give a zone that
+// exists and is free with the TAPE_DDR_BASE / TAPE_DDR_SIZE macros (see C16_ch96.qsf).
+`ifdef TAPE_DDR_BASE
+localparam [31:0] TAPE_BASE = `TAPE_DDR_BASE;
+`else
+localparam [31:0] TAPE_BASE = 32'h30000000;
+`endif
+`ifdef TAPE_DDR_SIZE
+localparam [31:0] TAPE_SIZE = `TAPE_DDR_SIZE;
+`else
+localparam [31:0] TAPE_SIZE = 32'h02000000; // ioctl_addr is 25 bits: 32MB
+`endif
+
+// Bytes past TAPE_SIZE are not written and the tape ends there.
+wire        tap_dl_ok = ioctl_addr < TAPE_SIZE;
+wire [25:0] tap_lim   = (TAPE_SIZE > 32'h02000000) ? 26'h2000000 : TAPE_SIZE[25:0];
+wire [25:0] tap_next  = {1'b0, ioctl_addr} + 26'd2;
+wire [24:0] tap_last_next = (tap_next > tap_lim) ? tap_lim[24:0] : tap_next[24:0];
+
 assign DDRAM_CLK = clk_sys;
-ddram ddram
+ddram #(.BASE(TAPE_BASE)) ddram
 (
 	.*,
 	.addr((ioctl_download & load_tap) ? ioctl_addr : tap_play_addr),
@@ -747,7 +773,7 @@ always @(posedge clk_sys) begin
 	if(~old_reset && reset) ioctl_wait <= 0;
 
 	tap_wr <= 0;
-	if(ioctl_wr & load_tap) begin
+	if(ioctl_wr & load_tap & tap_dl_ok) begin
 		ioctl_wait <= 1;
 		tap_wr <= 1;
 		if (ioctl_addr == 'h0C) tap_version <= ioctl_dout[1:0];
@@ -779,7 +805,7 @@ always @(posedge clk_sys) begin
 
 	if(tap_reset) begin
 		//C1530 module requires one more byte at the end due to fifo early check.
-		tap_last_addr <= (ioctl_download & load_tap) ? ioctl_addr+2'd2 : 25'd0;
+		tap_last_addr <= (ioctl_download & load_tap) ? tap_last_next : 25'd0;
 		tap_play_addr <= 0;
 		tap_rd <= 0;
 		tap_cycle <= 0;
